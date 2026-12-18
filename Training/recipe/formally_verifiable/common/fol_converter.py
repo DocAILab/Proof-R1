@@ -357,8 +357,6 @@ def verify_implication(premises_z3: List, conclusion_z3, timeout_ms: int = 5000)
     result = s.check()
     if result == unsat:
         return True, "UNSAT: conclusion follows from premises"
-    if result == unsat:
-        return True, "UNSAT"
 
     if str(result) == "unknown":
         return False, "UNKNOWN (possibly timeout)"

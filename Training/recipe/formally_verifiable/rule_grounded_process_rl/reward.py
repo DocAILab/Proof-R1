@@ -299,10 +299,13 @@ def parse_summary_with_spans(text: str) -> ParsedSummary:
 
 
 def build_premises_fol(problem: Mapping[str, Any]) -> dict[str, str]:
-    return {
-        f"h{index}": str(fol).strip()
-        for index, fol in enumerate((problem.get("nl2fol") or {}).values(), start=1)
-    }
+    premises = {}
+    for index, fol in enumerate((problem.get("nl2fol") or {}).values(), start=1):
+        text = str(fol).strip()
+        # The parser accepts P(a) directly. Preserve its spelling for the
+        # restatement check, and convert comma-separated arguments to R a b.
+        premises[f"h{index}"] = fol_infix_to_prefix(text) if "," in text else text
+    return premises
 
 
 def build_answer_options(problem: Mapping[str, Any]) -> list[dict[str, str]]:

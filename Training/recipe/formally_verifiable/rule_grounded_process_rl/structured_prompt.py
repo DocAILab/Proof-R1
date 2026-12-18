@@ -47,21 +47,17 @@ Critical requirements:
 SYSTEM_PROMPT = build_system_prompt()
 
 
+_PREDICATE_CALL = re.compile(r"(?<![\w∀∃])(\w+)\(\s*(\w+(?:\s*,\s*\w+)*)\s*\)")
+
+
 def fol_infix_to_prefix(fol: str) -> str:
-    pattern = re.compile(r"(\w+)\(([^()]+)\)")
-
-
+    """Convert flat predicate calls in one pass, preserving quantifier scope."""
     def replacer(match: re.Match[str]) -> str:
         func = match.group(1)
         args = " ".join(arg.strip() for arg in match.group(2).split(","))
         return f"{func} {args}"
 
-    previous = None
-    result = fol
-    while previous != result:
-        previous = result
-        result = pattern.sub(replacer, result)
-    return result
+    return _PREDICATE_CALL.sub(replacer, fol)
 
 
 def build_user_prompt(problem: dict[str, Any]) -> str:

@@ -100,11 +100,7 @@ def match_answer_to_option(
     if conclusion_text:
         normalized = " ".join(conclusion_text.split())
         conclusion_fol = fol_infix_to_prefix(str(problem.get("conclusion_fol", "")).strip())
-        has_negation = (
-            "卢" in conclusion_text
-            or "¬" in conclusion_text
-            or "not" in conclusion_text.lower()
-        )
+        has_negation = "¬" in conclusion_text or "not" in conclusion_text.lower()
         for letter, text in option_map.items():
             if "false" in text and has_negation:
                 expected = f"¬({conclusion_fol})"

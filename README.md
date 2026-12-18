@@ -12,24 +12,33 @@
 [![Data ProverQA](https://img.shields.io/badge/Data-ProverQA-007EC6)](data/proverqa)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-4C9A2A)](LICENSE)
 
-[Training data](#training-data) · [Verify a proof](#verify-a-proof-on-cpu) · [Training](#training) · [Citation](#citation)
+[Method](#method) · [Training data](#training-data) · [Verify a proof](#verify-a-proof-on-cpu) · [Training](#training) · [Citation](#citation)
 
-Proof-R1 uses reinforcement learning (RL) to train language models to write
-machine-checkable proofs for natural-language logic problems. For each step,
-[Z3](Training/recipe/formally_verifiable/common/verifier/z3_verifier.py) checks
-whether the conclusion follows from the cited premises and earlier steps. A
-[rule checker](Training/recipe/formally_verifiable/rule_grounded_process_rl/rule_checker.py)
-tests whether the stated inference rule applies.
+**Proof-R1** trains language models to construct machine-checkable proofs for
+natural-language logic problems. It verifies each inference and traces which
+steps support the final answer. A valid step on an unused branch receives
+feedback on its correctness without sharing in the reward for the answer.
 
-These checks provide feedback on individual steps. Proof-R1 also
-[assigns credit for the final answer](Training/recipe/formally_verifiable/rule_grounded_process_rl/advantages.py)
-by tracing dependencies backward from the answer. Only the answer step and
-the steps it depends on receive this signal.
+This repository provides the verifier, ProverQA training data, and recipes for
+supervised format warmup and reinforcement learning (RL) with
+**Qwen2.5-7B-Instruct** and **Qwen3-8B**.
 
-**This release includes training code and ProverQA training data** for
-Qwen2.5-7B-Instruct and Qwen3-8B. We do not distribute model weights, trained
-LoRA adapters, checkpoints, benchmark evaluation scripts, validation or test
-splits, or experiment outputs.
+## Method
+
+The verifier checks a generated proof in order. The original premises are
+always available. For each new step, the entailment check can also use earlier
+conclusions in `semantic_prefix`. The rule check draws on the stricter
+`rule_prefix`, which admits a conclusion only after both checks pass.
+
+| Paper component | How it works | Implementation |
+| --- | --- | --- |
+| **Machine-Checkable Formal Verification (MCFV)** | Z3 establishes entailment when the cited dependencies together with the negated conclusion are unsatisfiable (`UNSAT`). `RuleCheck` validates the declared inference rule. `ProofCheck` assesses whether the step advances the proof. | [`z3_verifier.py`](Training/recipe/formally_verifiable/common/verifier/z3_verifier.py)<br>[`rule_checker.py`](Training/recipe/formally_verifiable/rule_grounded_process_rl/rule_checker.py)<br>[`reward.py`](Training/recipe/formally_verifiable/rule_grounded_process_rl/reward.py) |
+| **Answer-Supporting Dependency Closure (ASDC)** | The verifier follows declared dependencies backward from the answer. Only the final step and its ancestors receive outcome credit. | [`reward.py`](Training/recipe/formally_verifiable/rule_grounded_process_rl/reward.py)<br>[`advantages.py`](Training/recipe/formally_verifiable/rule_grounded_process_rl/advantages.py) |
+| **Verification-Aligned Optimization** | The trainer centers each verification reward using a clipped exponential moving average (EMA) for its rule. It combines this signal with the outcome advantage and distributes the result over the step's token span. | [`agent_loop.py`](Training/recipe/formally_verifiable/rule_grounded_process_rl/agent_loop.py)<br>[`advantages.py`](Training/recipe/formally_verifiable/rule_grounded_process_rl/advantages.py)<br>[`trainer.py`](Training/recipe/formally_verifiable/rule_grounded_process_rl/trainer.py) |
+
+For example, a step that repeats a previous conclusion can pass the entailment
+check. `ProofCheck` flags the repetition, which lowers the step's verification
+reward.
 
 ## Training data
 
@@ -48,9 +57,9 @@ Each RL record is a problem with `id`, `question`, `nl2fol`, `options`, `answer`
 and `conclusion_fol`. The prompts offer True, False, and Uncertain. The training
 labels comprise 1,488 True (A) and 1,447 False (B) answers.
 
-If you edit either file, preserve the order of entries in `nl2fol`. The
-[prompt builder](Training/recipe/formally_verifiable/rule_grounded_process_rl/structured_prompt.py)
-numbers the premises (`h1`, `h2`, …) in that order.
+The [prompt builder](Training/recipe/formally_verifiable/rule_grounded_process_rl/structured_prompt.py)
+assigns premise IDs (`h1`, `h2`, …) in the order they appear in `nl2fol`.
+The proof steps use these IDs to cite their dependencies.
 
 ## Verify a proof on CPU
 
@@ -76,23 +85,25 @@ print(f"Answer {result['parsed_answer']} | {verified}/{result['total_steps']} st
 PY
 ```
 
-The first demonstration should print `Answer B | 6/6 steps verified`. The six steps
-include the final `GOAL_BINDING` step, which links the proof to the chosen option.
+The example prints `Answer B | 6/6 steps verified`. All six steps pass both the
+entailment and rule checks, including the final `GOAL_BINDING` step that links
+the proof to the chosen option.
 
 ## Training
 
 ### Set up the environment
 
-The RL configurations target a single Linux node with four NVIDIA GPUs.
-Each GPU in the reported experiments had 48 GB of memory. The commands below
-use Python 3.12, PyTorch 2.8.0 with CUDA 12.8, and the dependencies in
+The RL presets target a single Linux node with four NVIDIA GPUs. The paper
+reports 48 GB per GPU and a PyTorch 2.5.1 / CUDA 12.4 base image. This release
+uses Python 3.12, PyTorch 2.8.0 with CUDA 12.8, and the dependencies in
 [`requirements.txt`](requirements.txt). Building FlashAttention requires a
 compatible CUDA development toolkit.
 
-Run the commands from the repository root in the same Bash session. Use a fresh
-[verl checkout](https://github.com/verl-project/verl/commit/91666d9964282b890c75dd0b2d330edaee201c2f)
-because the [installer](Training/install_into_verl.py) checks the exact revision
-and overwrites files in that checkout.
+Run these commands from the repository root in one Bash session. They create a
+dedicated [verl checkout](https://github.com/verl-project/verl/commit/91666d9964282b890c75dd0b2d330edaee201c2f)
+alongside this repository. The [installer](Training/install_into_verl.py)
+verifies the pinned commit, copies the Proof-R1 recipe, and replaces the
+corresponding verl files with the versions in [`Training/verl_overlay/`](Training/verl_overlay).
 
 ```bash
 export PROOF_R1_ROOT="$PWD"
@@ -111,19 +122,20 @@ python -m pip install flash-attn==2.8.1 --no-build-isolation
 python Training/install_into_verl.py --verl-root "$VERL_ROOT"
 ```
 
-RL runs from the installed copy. After editing [`Training/recipe/`](Training/recipe)
-or [`Training/verl_overlay/`](Training/verl_overlay), rerun the last command.
+RL runs from the installed copy. Rerun the last command to apply changes to
+[`Training/recipe/`](Training/recipe) or `Training/verl_overlay/`.
 
 ### Run warmup and RL
 
-Choose one of the two presets below (`qwen25_7b` or `qwen3_8b`). Set `MODEL_PATH`
-to the Hugging Face ID shown or the absolute path to a local copy of the base
-model. Keep this value unchanged for both stages.
+Choose a preset (`qwen25_7b` or `qwen3_8b`). Both stages load the same base
+model from `MODEL_PATH`, which accepts a Hugging Face ID or an absolute path
+to a local model directory. The repository ships the demonstrations for
+training the LoRA adapter. No trained adapter is bundled.
 
-1. [Supervised warmup](Training/Warmup/train_lora.py) teaches the proof format and
-   creates a LoRA adapter locally in `outputs/warmup/<preset>/`.
+1. [Supervised warmup](Training/Warmup/train_lora.py) teaches the proof format
+   and saves the adapter to `outputs/warmup/<preset>/`.
 2. [`train.sh`](train.sh) converts the raw problems to verl records in
-   `outputs/data/<preset>/train.jsonl` and starts RL from your warmup adapter.
+   `outputs/data/<preset>/train.jsonl` and starts RL from the warmup adapter.
 
 #### [Qwen2.5-7B-Instruct](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct) · explicit `<think>` tags
 
@@ -151,10 +163,9 @@ prompt. The prompt and response limits are 4,096 tokens each. The default schedu
 is 3 epochs with a limit of 1,098 RL steps. To try a single step on a fresh run,
 append `trainer.total_training_steps=1` after the preset name in the RL command.
 
-The trainer writes local checkpoints to
-`outputs/<preset>/global_step_<step>/` and automatically resumes from the latest
-checkpoint when available. Keep `proof_r1_state.json` with each checkpoint to
-restore the per-rule reward baselines and retry buffer.
+The trainer saves checkpoints under `outputs/<preset>/global_step_<step>/`.
+By default, it resumes from the latest checkpoint and reads
+`proof_r1_state.json` to restore the per-rule reward baselines and retry buffer.
 
 ## Citation
 
@@ -171,6 +182,12 @@ restore the per-rule reward baselines and retry buffer.
   url       = {https://arxiv.org/abs/2609.37203}
 }
 ```
+
+## Acknowledgements
+
+We thank the [verl](https://github.com/verl-project/verl) team for the RL
+training framework and the [ProverQA](https://huggingface.co/datasets/opendatalab/ProverQA)
+authors for the benchmark that underlies our training data.
 
 ## License
 
