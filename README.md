@@ -1,8 +1,18 @@
-# Proof-R1
+# Proof-R1 — Learning to Prove, Not Just to Answer: Reinforcement Learning from Formal Verification for Natural-Language Logical Reasoning
 
-**[Learning to Prove, Not Just to Answer: Reinforcement Learning from Formal Verification for Natural-Language Logical Reasoning](https://arxiv.org/abs/2609.37203)**
+<p align="center">
+  <img src="assets/proof-r1.png" width="224" alt="Proof-R1">
+</p>
 
-ICLR 2027 · [Training data](#training-data) · [Verify a proof](#verify-a-proof-on-cpu) · [Training](#training) · [Citation](#citation)
+[![ICLR 2027](https://img.shields.io/badge/ICLR-2027-6842C2)](#citation)
+[![arXiv 2609.37203](https://img.shields.io/badge/arXiv-2609.37203-B31B1B)](https://arxiv.org/abs/2609.37203)
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](#set-up-the-environment)
+[![PyTorch 2.8.0](https://img.shields.io/badge/PyTorch-2.8.0-EE4C2C)](requirements.txt)
+[![CUDA 12.8](https://img.shields.io/badge/CUDA-12.8-76B900)](#set-up-the-environment)
+[![Data ProverQA](https://img.shields.io/badge/Data-ProverQA-007EC6)](data/proverqa)
+[![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-4C9A2A)](LICENSE)
+
+[Training data](#training-data) · [Verify a proof](#verify-a-proof-on-cpu) · [Training](#training) · [Citation](#citation)
 
 Proof-R1 uses reinforcement learning (RL) to train language models to write
 machine-checkable proofs for natural-language logic problems. For each step,
