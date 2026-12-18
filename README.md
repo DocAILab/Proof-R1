@@ -36,13 +36,7 @@ conclusions in `semantic_prefix`. The rule check draws on the stricter
 | **Answer-Supporting Dependency Closure (ASDC)** | The verifier follows declared dependencies backward from the answer. Only the final step and its ancestors receive outcome credit. | [`reward.py`](Training/recipe/formally_verifiable/rule_grounded_process_rl/reward.py)<br>[`advantages.py`](Training/recipe/formally_verifiable/rule_grounded_process_rl/advantages.py) |
 | **Verification-Aligned Optimization** | The trainer centers each verification reward using a clipped exponential moving average (EMA) for its rule. It combines this signal with the outcome advantage and distributes the result over the step's token span. | [`agent_loop.py`](Training/recipe/formally_verifiable/rule_grounded_process_rl/agent_loop.py)<br>[`advantages.py`](Training/recipe/formally_verifiable/rule_grounded_process_rl/advantages.py)<br>[`trainer.py`](Training/recipe/formally_verifiable/rule_grounded_process_rl/trainer.py) |
 
-For example, a step that repeats a previous conclusion can pass the entailment
-check. `ProofCheck` flags the repetition, which lowers the step's verification
-reward.
-
 ## Training data
-
-Both JSONL files are derived from [ProverQA](https://huggingface.co/datasets/opendatalab/ProverQA).
 
 | File | Training stage | Contents |
 | --- | --- | --- |
@@ -52,10 +46,6 @@ Both JSONL files are derived from [ProverQA](https://huggingface.co/datasets/ope
 Each warmup record pairs a `problem` with a reference `response`. Its `<summary>`
 block contains a JSON array of proof steps. Each step specifies an `id`,
 `dependencies`, a `conclusion`, and a `rule`.
-
-Each RL record is a problem with `id`, `question`, `nl2fol`, `options`, `answer`,
-and `conclusion_fol`. The prompts offer True, False, and Uncertain. The training
-labels comprise 1,488 True (A) and 1,447 False (B) answers.
 
 The [prompt builder](Training/recipe/formally_verifiable/rule_grounded_process_rl/structured_prompt.py)
 assigns premise IDs (`h1`, `h2`, …) in the order they appear in `nl2fol`.
@@ -85,19 +75,9 @@ print(f"Answer {result['parsed_answer']} | {verified}/{result['total_steps']} st
 PY
 ```
 
-The example prints `Answer B | 6/6 steps verified`. All six steps pass both the
-entailment and rule checks, including the final `GOAL_BINDING` step that links
-the proof to the chosen option.
-
 ## Training
 
 ### Set up the environment
-
-The RL presets target a single Linux node with four NVIDIA GPUs. The paper
-reports 48 GB per GPU and a PyTorch 2.5.1 / CUDA 12.4 base image. This release
-uses Python 3.12, PyTorch 2.8.0 with CUDA 12.8, and the dependencies in
-[`requirements.txt`](requirements.txt). Building FlashAttention requires a
-compatible CUDA development toolkit.
 
 Run these commands from the repository root in one Bash session. They create a
 dedicated [verl checkout](https://github.com/verl-project/verl/commit/91666d9964282b890c75dd0b2d330edaee201c2f)
@@ -116,21 +96,15 @@ python -m pip install torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0 \
   --index-url https://download.pytorch.org/whl/cu128
 
 git clone https://github.com/verl-project/verl.git "$VERL_ROOT"
-git -C "$VERL_ROOT" checkout 91666d9964282b890c75dd0b2d330edaee201c2f
 python -m pip install -r requirements.txt -e "$VERL_ROOT"
 python -m pip install flash-attn==2.8.1 --no-build-isolation
 python Training/install_into_verl.py --verl-root "$VERL_ROOT"
 ```
 
-RL runs from the installed copy. Rerun the last command to apply changes to
-[`Training/recipe/`](Training/recipe) or `Training/verl_overlay/`.
-
 ### Run warmup and RL
 
 Choose a preset (`qwen25_7b` or `qwen3_8b`). Both stages load the same base
-model from `MODEL_PATH`, which accepts a Hugging Face ID or an absolute path
-to a local model directory. The repository ships the demonstrations for
-training the LoRA adapter. No trained adapter is bundled.
+model from `MODEL_PATH`.
 
 1. [Supervised warmup](Training/Warmup/train_lora.py) teaches the proof format
    and saves the adapter to `outputs/warmup/<preset>/`.
@@ -160,12 +134,7 @@ python Training/Warmup/train_lora.py \
 Both [RL presets](Training/recipe/formally_verifiable/config) use LoRA rank 8 and
 alpha 16, a learning rate of `5e-6`, and 8 prompts per batch with 8 responses per
 prompt. The prompt and response limits are 4,096 tokens each. The default schedule
-is 3 epochs with a limit of 1,098 RL steps. To try a single step on a fresh run,
-append `trainer.total_training_steps=1` after the preset name in the RL command.
-
-The trainer saves checkpoints under `outputs/<preset>/global_step_<step>/`.
-By default, it resumes from the latest checkpoint and reads
-`proof_r1_state.json` to restore the per-rule reward baselines and retry buffer.
+is 3 epochs with a limit of 1,098 RL steps. 
 
 ## Citation
 
