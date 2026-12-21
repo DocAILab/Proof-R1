@@ -133,8 +133,7 @@ python Training/Warmup/train_lora.py \
 
 Both [RL presets](Training/recipe/formally_verifiable/config) use LoRA rank 8 and
 alpha 16, a learning rate of `5e-6`, and 8 prompts per batch with 8 responses per
-prompt. The prompt and response limits are 4,096 tokens each. The default schedule
-is 3 epochs with a limit of 1,098 RL steps. 
+prompt. The prompt and response limits are 4,096 tokens each.
 
 ## Citation
 
